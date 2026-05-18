@@ -173,7 +173,7 @@ def get_market_state(market_env, today_zt_data=None):
 def get_strategy_params_by_state(state):
     """
     根据市场状态返回对应的策略参数
-    对应「龙韵智趋」战法的仓位分层 + DeepSeek的2024/2026风格适配
+    对应「修哥交易策略」战法的仓位分层 + DeepSeek的2024/2026风格适配
     """
     if state == 'extreme':
         # 极端模式（2024风格）：只买主线，止损紧，快速止损
@@ -1450,7 +1450,7 @@ def main():
                 print(f"⚠️ {name}: 无法计算距MA13")
                 continue
 
-            # MA10买点判断（龙韵智趋核心：日K动态MA10±5%区间）
+            # MA10买点判断（修哥交易策略核心：日K动态MA10±5%区间）
             ma10_in_buy_zone = pct_ma10 is not None and MA10_TRIGGER_LOW <= pct_ma10 <= MA10_TRIGGER_HIGH
             ma10_in_confirm = pct_ma10 is not None and MA10_BUY_CONFIRM_LOW <= pct_ma10 <= MA10_BUY_CONFIRM_HIGH
 
@@ -1489,7 +1489,7 @@ def main():
                 msg, action = analyze_signal_a(name, code, sector, data, sector_hot, market_env)
                 triggered_warn.append({'name': name, 'code': code, 'msg': msg, 'action': action})
 
-            # MA10买点触发（龙韵智趋：日K动态MA10±5%区间）
+            # MA10买点触发（修哥交易策略：日K动态MA10±5%区间）
             if ma10_in_confirm:
                 msg, action = analyze_signal_a(name, code, sector, data, sector_hot, market_env)
                 triggered_ma10_confirm.append({'name': name, 'code': code, 'msg': msg, 'action': action, 'pct_ma10': pct_ma10, 'ma10': ma10})
@@ -1599,7 +1599,7 @@ def main():
             except Exception as e:
                 print(f"   ⚠️ {t['name']} 异常: {e}")
 
-    # MA10买点飞书通知（龙韵智趋）
+    # MA10买点飞书通知（修哥交易策略）
     if triggered_ma10_confirm:
         print(f"\n📤 发送MA10买点确认通知（{len(triggered_ma10_confirm)}只）...")
         for t in triggered_ma10_confirm:
