@@ -119,13 +119,14 @@ def build_feishu_report(today, total, mainlines, three_ban, four_plus, ydate):
     lines.append(f"总涨停: {total}只 | 主线判定依据: {ydate}双二板\n\n")
 
     # 主线候选（来自昨日双二板）
-    if mainlines:
+    if not mainlines:
+        lines.append("☕ **今日无主线，XG休息**\n")
+        lines.append(f"昨日({ydate})无双二板，继续等待机会\n")
+    else:
         lines.append("🔵 **主线板块（昨日双二板确认）**\n")
         for industry, stocks in mainlines.items():
             stocks_str = " / ".join([f"{s['name']}({s['code'][-4:]})" for s in stocks])
             lines.append(f"• **{industry}** ({len(stocks)}只)\n  {stocks_str}\n")
-    else:
-        lines.append("🔵 **主线板块**: 无（昨日无双二板）\n")
 
     # 3板龙头候选（仅限主线板块）
     if three_ban:
@@ -176,11 +177,6 @@ def main():
         print("\n✅ 飞书通知已发送")
     else:
         print(f"\n⚠️ 飞书通知失败: {result}")
-
-    # 保存到文件，供后续使用
-    with open(f"/tmp/daily_review_{today}.txt", "w", encoding="utf-8") as f:
-        f.write(report)
-    print(f"已保存到 /tmp/daily_review_{today}.txt")
 
 if __name__ == "__main__":
     main()
