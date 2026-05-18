@@ -1,0 +1,18 @@
+服务器连接失败，请稍后再试。
+[Errno 32] Broken pipe
+接收数据异常，请稍后再试。
+[Errno 32] Broken pipe
+接收数据异常，请稍后再试。
+Traceback (most recent call last):
+  File "/home/administrator/xiaoGua_knowledge/stock/yiziban_track.py", line 45, in <module>
+    index_df = get_index_kline()
+               ^^^^^^^^^^^^^^^^^
+  File "/home/administrator/xiaoGua_knowledge/stock/yiziban_track.py", line 41, in get_index_kline
+    df['close'] = pd.to_numeric(df['close'], errors='coerce')
+                                ~~^^^^^^^^^
+  File "/home/administrator/hermes-agent/.venv/lib/python3.11/site-packages/pandas/core/frame.py", line 4378, in __getitem__
+    indexer = self.columns.get_loc(key)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/administrator/hermes-agent/.venv/lib/python3.11/site-packages/pandas/core/indexes/range.py", line 525, in get_loc
+    raise KeyError(key)
+KeyError: 'close'
