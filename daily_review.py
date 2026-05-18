@@ -8,6 +8,41 @@ import akshare as ak
 import pandas as pd
 from datetime import datetime
 
+def get_yesterday_zt_data():
+    """获取昨日涨停板数据（判断双二板主线）"""
+    from datetime import datetime, timedelta
+    today = datetime.now()
+    yesterday = today - timedelta(days=1)
+    # 跳过周末
+    while yesterday.weekday() >= 5:
+        yesterday -= timedelta(days=1)
+    ydate = yesterday.strftime("%Y%m%d")
+    try:
+        df = ak.stock_zt_pool_em(date=ydate)
+        df.columns = [c.strip() for c in df.columns]
+        return df, ydate
+    except Exception as e:
+        print(f"获取昨日涨停数据失败: {e}")
+        return None, None
+
+def analyze_mainline_from_yesterday(df_yesterday):
+    """从昨日涨停数据中找出双二板主线"""
+    if df_yesterday is None:
+        return {}
+    df_2ban = df_yesterday[df_yesterday["连板数"] == 2]
+    mainlines = {}
+    for _, row in df_2ban.iterrows():
+        industry = row["所属行业"]
+        if industry not in mainlines:
+            mainlines[industry] = []
+        mainlines[industry].append({
+            "name": row["名称"],
+            "code": row["代码"],
+            "first_seal": row["首次封板时间"]
+        })
+    # 只保留同板块≥2只2板的主线
+    return {k: v for k, v in mainlines.items() if len(v) >= 2}
+
 def get_today_zt_data():
     """获取今日涨停板数据"""
     today = datetime.now().strftime("%Y%m%d")
@@ -20,21 +55,20 @@ def get_today_zt_data():
         return None, None
 
 def analyze_mainline(df):
-    """分析主线候选（同板块≥2只同日2板）"""
-    df_2ban = df[df["连板数"] == 2].copy()
-    mainlines = []
-    grouped = df_2ban.groupby("所属行业")
-    for industry, group in grouped:
-        if len(group) >= 2:
-            mainlines.append({
-                "industry": industry,
-                "count": len(group),
-                "stocks": group.sort_values("首次封板时间")[["名称", "代码", "首次封板时间", "成交额"]].to_dict("records")
-            })
-    return mainlines
+    """分析主线候选（同板块≥2只同日2板）——已废弃，改用昨日数据"""
+    return []  # 用 analyze_mainline_from_yesterday 替代
+
+def filter_by_mainline(df, mainlines):
+    """过滤出属于主线的涨停股"""
+    if not mainlines:
+        return pd.DataFrame()
+    industries = list(mainlines.keys())
+    return df[df["所属行业"].isin(industries)]
 
 def analyze_4plus(df):
-    """分析4板及以上（XG核心：≥4板破板回调MA10）"""
+    """分析4板及以上（XG核心：≥4板破板回调MA10），仅限主线板块"""
+    if df.empty:
+        return []
     df_4plus = df[df["连板数"] >= 4].copy()
     result = []
     for _, row in df_4plus.iterrows():
@@ -44,12 +78,14 @@ def analyze_4plus(df):
             "boards": int(row["连板数"]),
             "industry": row["所属行业"],
             "first_seal": row["首次封板时间"],
-            "amount": row["成交额"] / 1e8  # 转亿
+            "amount": row["成交额"] / 1e8
         })
     return result
 
 def analyze_3ban(df):
-    """分析3板（龙头候选，按封板时间排序）"""
+    """分析3板（龙头候选，按封板时间排序），仅限主线板块"""
+    if df.empty:
+        return []
     df_3ban = df[df["连板数"] == 3].copy()
     result = []
     for _, row in df_3ban.iterrows():
@@ -60,7 +96,6 @@ def analyze_3ban(df):
             "first_seal": row["首次封板时间"],
             "amount": row["成交额"] / 1e8
         })
-    # 按首封时间排序
     result.sort(key=lambda x: x["first_seal"])
     return result
 
@@ -78,52 +113,61 @@ def send_feishu(message):
     except Exception as e:
         return {"error": str(e)}
 
-def build_feishu_report(today, total, mainlines, three_ban, four_plus):
+def build_feishu_report(today, total, mainlines, three_ban, four_plus, ydate):
     """构建飞书消息"""
-    lines = [f"📊 **{today} 每日复盘报告**\n"]
-    lines.append(f"总涨停: {total}只\n\n")
+    lines = [f"📊 **{today} XG每日复盘**\n"]
+    lines.append(f"总涨停: {total}只 | 主线判定依据: {ydate}双二板\n\n")
 
-    # 主线候选
+    # 主线候选（来自昨日双二板）
     if mainlines:
-        lines.append("🔵 **主线候选（同板块≥2只2板）**\n")
-        for m in mainlines:
-            stocks_str = " / ".join([f"{s['名称']}({s['代码'][-4:]})" for s in m["stocks"]])
-            lines.append(f"• **{m['industry']}** ({m['count']}只)\n  {stocks_str}\n")
+        lines.append("🔵 **主线板块（昨日双二板确认）**\n")
+        for industry, stocks in mainlines.items():
+            stocks_str = " / ".join([f"{s['name']}({s['code'][-4:]})" for s in stocks])
+            lines.append(f"• **{industry}** ({len(stocks)}只)\n  {stocks_str}\n")
     else:
-        lines.append("🔵 **主线候选**: 无\n")
+        lines.append("🔵 **主线板块**: 无（昨日无双二板）\n")
 
-    # 3板龙头候选
+    # 3板龙头候选（仅限主线板块）
     if three_ban:
-        lines.append("\n🐉 **3板龙头候选（封板时间排序）**\n")
+        lines.append("\n🐉 **3板龙头候选（仅限主线板块）**\n")
         for i, s in enumerate(three_ban, 1):
             lines.append(f"{i}. {s['name']}({s['code'][-4:]}) | {s['industry']} | 首封{s['first_seal']} | {s['amount']:.1f}亿\n")
     else:
         lines.append("\n🐉 **3板龙头候选**: 无\n")
 
-    # 4板及以上（XG核心关注）
+    # 4板及以上（XG核心关注，仅限主线板块）
     if four_plus:
-        lines.append("\n🔥 **XG重点关注（4板+）**\n")
+        lines.append("\n🔥 **XG重点关注（4板+，仅限主线板块）**\n")
         for s in four_plus:
             lines.append(f"• {s['name']}({s['code'][-4:]}) {s['boards']}板 | {s['industry']} | 首封{s['first_seal']} | {s['amount']:.1f}亿\n")
+    else:
+        lines.append("\n🔥 **XG重点关注**: 无主线支撑\n")
 
     lines.append("\n---\n")
+    lines.append("> 非主线板块的3板/4板仅供参考，不纳入XG跟踪\n")
     lines.append("> 回复「加入跟踪」+股票名，我将其加入XG监控池\n")
-    lines.append("> 回复「加入主线」+行业名，我可进一步分析\n")
 
     return "".join(lines)
 
 def main():
+    # Step1: 获取昨日涨停数据，找双二板主线
+    df_yesterday, ydate = get_yesterday_zt_data()
+    mainlines = analyze_mainline_from_yesterday(df_yesterday)
+
+    # Step2: 获取今日涨停数据
     df, today = get_today_zt_data()
     if df is None:
         print("获取数据失败")
         return
 
     total = len(df)
-    mainlines = analyze_mainline(df)
-    three_ban = analyze_3ban(df)
-    four_plus = analyze_4plus(df)
 
-    report = build_feishu_report(today, total, mainlines, three_ban, four_plus)
+    # Step3: 只在主线板块里找3板和4板
+    df_mainline = filter_by_mainline(df, mainlines)
+    three_ban = analyze_3ban(df_mainline)
+    four_plus = analyze_4plus(df_mainline)
+
+    report = build_feishu_report(today, total, mainlines, three_ban, four_plus, ydate)
     print(report)
 
     # 发送飞书通知
